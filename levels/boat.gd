@@ -20,6 +20,8 @@ func _ready() -> void:
 		"sun_energy": 0.8, "sun_rot": Vector3(-35, -30, 0), "fog_color": Color(0.65, 0.7, 0.75),
 		"fog_density": 0.006, "ambient": 0.7,
 	})
+	Build.hdri_sky(env_refs, "kloppenheim_07_puresky", 0.9, 40.0)
+	(env_refs["env"] as Environment).fog_sky_affect = 0.15
 	water = Build.water(self, -1.0, 1600.0, Vector2(0, 2.5))
 	_build_ship()
 	_build_people()
@@ -33,35 +35,56 @@ func _ready() -> void:
 
 
 func _build_ship() -> void:
-	var wood := Color(0.5, 0.38, 0.25)
-	var hull := Color(0.3, 0.2, 0.13)
+	var deck := Build.tex_mat("wooden_planks", 0.6)
+	var hull := Build.tex_mat("dark_wooden_planks", 0.5)
+	var dark := Build.tex_mat("dark_wooden_planks", 0.8, Color(0.75, 0.7, 0.65))
+	var sail := Build.tex_mat("hessian_230", 0.35, Color(0.82, 0.78, 0.7))
+	var crate := Build.tex_mat("wooden_planks", 1.2, Color(0.85, 0.78, 0.7))
 	# Deck x -3..3, z -11..11, top at y=0.
-	Build.box(self, Vector3(6, 0.4, 22), Vector3(0, -0.2, 0), wood)
-	Build.box(self, Vector3(6.2, 3, 22), Vector3(0, -1.9, 0), hull, false)
-	Build.box(self, Vector3(4.3, 3, 4.3), Vector3(0, -1.9, -11.2), hull, false, Vector3(0, 45, 0))
-	Build.box(self, Vector3(4.3, 0.4, 4.3), Vector3(0, -0.2, -11.2), wood, true, Vector3(0, 45, 0))
+	Build.skin(Build.box(self, Vector3(6, 0.4, 22), Vector3(0, -0.2, 0), Color.WHITE), deck)
+	Build.skin(Build.box(self, Vector3(6.2, 3, 22), Vector3(0, -1.9, 0), Color.WHITE, false), hull)
+	Build.skin(Build.box(self, Vector3(4.3, 3, 4.3), Vector3(0, -1.9, -11.2), Color.WHITE, false, Vector3(0, 45, 0)), hull)
+	Build.skin(Build.box(self, Vector3(4.3, 0.4, 4.3), Vector3(0, -0.2, -11.2), Color.WHITE, true, Vector3(0, 45, 0)), deck)
 	# Rails, plus taller invisible walls so nobody goes overboard.
 	for x in [-3.05, 3.05]:
-		Build.box(self, Vector3(0.15, 1.0, 22), Vector3(x, 0.5, 0), hull)
+		Build.skin(Build.box(self, Vector3(0.15, 1.0, 22), Vector3(x, 0.5, 0), Color.WHITE), hull)
+		Build.skin(Build.box(self, Vector3(0.25, 0.1, 22.1), Vector3(x, 1.02, 0), Color.WHITE, false), dark)
 		Build.wall(self, Vector3(0.2, 4, 22), Vector3(x, 2, 0))
-	Build.box(self, Vector3(6, 1.0, 0.15), Vector3(0, 0.5, 11), hull)
+	Build.skin(Build.box(self, Vector3(6, 1.0, 0.15), Vector3(0, 0.5, 11), Color.WHITE), hull)
 	for s in [-1.0, 1.0]:
-		Build.box(self, Vector3(0.15, 1.0, 4.4), Vector3(s * 1.6, 0.5, -12.6), hull, true, Vector3(0, s * 45, 0))
+		Build.skin(Build.box(self, Vector3(0.15, 1.0, 4.4), Vector3(s * 1.6, 0.5, -12.6), Color.WHITE, true, Vector3(0, s * 45, 0)), hull)
 		Build.wall(self, Vector3(0.2, 4, 4.6), Vector3(s * 1.6, 2, -12.6), Vector3(0, s * 45, 0))
 	# Masts and sails.
 	for z in [-5.0, 3.0]:
-		Build.cylinder(self, 0.22, 12, Vector3(0, 6, z), Color(0.35, 0.25, 0.15))
-		Build.box(self, Vector3(5.5, 4.5, 0.08), Vector3(0, 6.5, z - 0.3), Color(0.85, 0.8, 0.7), false)
-		Build.box(self, Vector3(6, 0.15, 0.15), Vector3(0, 8.8, z - 0.2), Color(0.35, 0.25, 0.15), false)
+		Build.skin(Build.cylinder(self, 0.22, 12, Vector3(0, 6, z), Color.WHITE), dark)
+		Build.skin(Build.box(self, Vector3(5.5, 4.5, 0.08), Vector3(0, 6.5, z - 0.3), Color.WHITE, false), sail)
+		Build.skin(Build.box(self, Vector3(6, 0.15, 0.15), Vector3(0, 8.8, z - 0.2), Color.WHITE, false), dark)
 	# Stern cabin.
-	Build.box(self, Vector3(5, 2.4, 3.5), Vector3(0, 1.2, 9), Color(0.38, 0.27, 0.17))
-	Build.box(self, Vector3(1, 1.8, 0.05), Vector3(0, 0.9, 7.22), Color(0.22, 0.15, 0.1), false)
-	# Cargo.
+	Build.skin(Build.box(self, Vector3(5, 2.4, 3.5), Vector3(0, 1.2, 9), Color.WHITE), hull)
+	Build.skin(Build.box(self, Vector3(5.3, 0.15, 3.8), Vector3(0, 2.47, 9), Color.WHITE, false), dark)
+	Build.skin(Build.box(self, Vector3(1, 1.8, 0.05), Vector3(0, 0.9, 7.22), Color.WHITE, false), dark)
+	# Lantern by the cabin door.
+	Build.model(self, "wooden_lantern_01", Vector3(1.1, 1.7, 7.1))
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.68, 0.35)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 6.0
+	lamp.position = Vector3(1.1, 1.95, 6.9)
+	add_child(lamp)
+	# Cargo (colliders unchanged; textured boxes).
 	for p in [Vector3(2.2, 0.45, -1.0), Vector3(2.2, 0.45, 0.0), Vector3(-2.2, 0.45, 5.0), Vector3(2.2, 1.35, -0.5)]:
-		Build.box(self, Vector3(0.9, 0.9, 0.9), p, Color(0.45, 0.33, 0.2))
-	Build.cylinder(self, 0.4, 1.0, Vector3(-2.2, 0.5, 0.5), Color(0.4, 0.28, 0.16))
-	# Sword crate by the fore mast.
-	Build.box(self, Vector3(1.2, 0.7, 0.8), Vector3(-1.5, 0.35, -4.2), Color(0.42, 0.3, 0.18))
+		Build.skin(Build.box(self, Vector3(0.9, 0.9, 0.9), p, Color.WHITE), crate)
+	Build.skin(Build.cylinder(self, 0.4, 1.0, Vector3(-2.2, 0.5, 0.5), Color.WHITE), Build.tex_mat("dark_wooden_planks", 1.5, Color(0.9, 0.75, 0.6)))
+	# Sword crate by the fore mast: invisible greybox collider + real crate model.
+	Build.wall(self, Vector3(1.2, 0.7, 0.8), Vector3(-1.5, 0.35, -4.2))
+	Build.model(self, "wooden_crate_02", Vector3(-1.5, 0.0, -4.2), Vector3(0, 90, 0), 1.3)
+	# Dressing.
+	Build.model(self, "wooden_crate_01", Vector3(2.3, 0.0, 5.5), Vector3(0, 12, 0), 1.0, "box")
+	Build.model(self, "wooden_crate_01", Vector3(2.3, 0.35, 5.5), Vector3(0, -8, 0), 1.0, "box")
+	Build.model(self, "wooden_bucket_01", Vector3(0.6, 0.0, 2.3), Vector3.ZERO, 1.0, "box")
+	Build.model(self, "wooden_barrels_01", Vector3(0, 0.0, -11.3), Vector3(0, 0, 0), 0.7, "box")
+	Build.model(self, "cannon_01", Vector3(2.35, 0.0, 4.0), Vector3(0, 90, 0), 1.0, "box")
+	Build.model(self, "cannon_01", Vector3(-2.35, 0.0, -1.6), Vector3(0, -90, 0), 1.0, "box")
 	dummy = TrainingDummy.new()
 	dummy.position = Vector3(0, 0, -8.5)
 	add_child(dummy)
@@ -178,12 +201,12 @@ func _after_drink() -> void:
 
 func _storm() -> void:
 	var env: Environment = env_refs["env"]
-	var sky: ProceduralSkyMaterial = env_refs["sky"]
 	var sun: DirectionalLight3D = env_refs["sun"]
 	var t := create_tween().set_parallel(true)
-	t.tween_property(sky, "sky_top_color", Color(0.06, 0.07, 0.1), 5.0)
-	t.tween_property(sky, "sky_horizon_color", Color(0.15, 0.17, 0.2), 5.0)
-	t.tween_property(sky, "ground_horizon_color", Color(0.15, 0.17, 0.2), 5.0)
+	if env_refs.has("pano"):
+		t.tween_property(env_refs["pano"], "energy_multiplier", 0.12, 5.0)
+	t.tween_property(env, "fog_sky_affect", 0.7, 5.0)
+	t.tween_property(env, "ambient_light_energy", 0.35, 5.0)
 	t.tween_property(sun, "light_energy", 0.15, 5.0)
 	t.tween_property(env, "fog_density", 0.03, 5.0)
 	t.tween_property(env, "fog_light_color", Color(0.15, 0.17, 0.2), 5.0)

@@ -10,6 +10,9 @@ var gameplay: Control
 var health_bar: ProgressBar
 var essence_bar: ProgressBar
 var stats_label: Label
+var potion_label: Label
+var essence_label: Label
+var relic_slot: Control
 var objective_label: Label
 var prompt_label: Label
 var hint_panel: PanelContainer
@@ -52,11 +55,37 @@ func _process(_delta: float) -> void:
 
 
 func refresh() -> void:
-	var s := "Healing Potions  %d / %d      Essence  %d" % [Game.potions, Game.max_potions, Game.essence]
-	if Game.has_relic:
-		s += "      Relic  [R]"
-	stats_label.text = s
+	potion_label.text = "%d/%d" % [Game.potions, Game.max_potions]
+	essence_label.text = str(Game.essence)
+	relic_slot.visible = Game.has_relic
+	stats_label.text = ""
 	essence_bar.value = Game.essence_progress()
+
+
+## Icon from assets/icons (game-icons.net, CC BY 3.0), tinted.
+static func icon(name: String, color := Color.WHITE, size := 26) -> TextureRect:
+	var t := TextureRect.new()
+	var path := "res://assets/icons/%s.svg" % name
+	if ResourceLoader.exists(path):
+		t.texture = load(path)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(size, size)
+	t.modulate = color
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+func _slot(parent: Control, icon_name: String, color: Color, text := "") -> Label:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(icon(icon_name, color, 24))
+	var l := _label(16, Color(0.92, 0.9, 0.85))
+	l.text = text
+	hb.add_child(l)
+	parent.add_child(hb)
+	return l
 
 
 # --- Building --------------------------------------------------------------
@@ -117,16 +146,28 @@ func _build() -> void:
 	_place(gameplay, [0, 0, 1, 1], [0, 0, 0, 0])
 	add_child(gameplay)
 
+	var heart := icon("health", Color(0.85, 0.2, 0.2), 28)
+	_place(heart, [0, 0, 0, 0], [20, 16, 48, 44])
+	gameplay.add_child(heart)
 	health_bar = _bar(Color(0.72, 0.12, 0.12))
-	_place(health_bar, [0, 0, 0, 0], [24, 22, 304, 40])
+	_place(health_bar, [0, 0, 0, 0], [54, 22, 334, 38])
 	gameplay.add_child(health_bar)
 	essence_bar = _bar(Color(0.95, 0.82, 0.45))
 	essence_bar.max_value = 1.0
 	essence_bar.step = 0.0
-	_place(essence_bar, [0, 0, 0, 0], [24, 44, 204, 50])
+	essence_bar.tooltip_text = "Essence toward the next potion"
+	_place(essence_bar, [0, 0, 0, 0], [54, 42, 234, 47])
 	gameplay.add_child(essence_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(row, [0, 0, 0, 0], [22, 54, 600, 84])
+	gameplay.add_child(row)
+	potion_label = _slot(row, "potion", Color(0.95, 0.35, 0.35))
+	essence_label = _slot(row, "essence", Color(0.95, 0.82, 0.45))
+	var relic_label := _slot(row, "relic", CYAN, "R")
+	relic_slot = relic_label.get_parent()
 	stats_label = _label(15, Color(0.92, 0.9, 0.85))
-	_place(stats_label, [0, 0, 0, 0], [24, 54, 700, 76])
 	gameplay.add_child(stats_label)
 
 	objective_label = _label(18, Color(0.95, 0.88, 0.62), HORIZONTAL_ALIGNMENT_RIGHT)

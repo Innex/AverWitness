@@ -10,23 +10,31 @@ var _await_swipes := false
 
 
 func _ready() -> void:
-	Build.environment(self, {
+	var env_refs := Build.environment(self, {
 		"sky_top": Color(0.12, 0.02, 0.04), "sky_horizon": Color(0.55, 0.12, 0.08),
 		"ground_bottom": Color(0.02, 0.0, 0.02), "sun_color": Color(1.0, 0.35, 0.25),
 		"sun_energy": 0.35, "sun_rot": Vector3(-12, 180, 0), "fog_color": Color(0.3, 0.12, 0.3),
 		"fog_density": 0.012, "fog_sky_affect": 0.15, "ambient": 0.45,
 	})
+	Build.hdri_sky(env_refs, "industrial_sunset_puresky", 0.55, 180.0)
 	var w := Build.water(self, -0.5)
 	var sm := w.material_override as ShaderMaterial
 	sm.set_shader_parameter("deep", Color(0.01, 0.0, 0.01))
 	sm.set_shader_parameter("light", Color(0.12, 0.03, 0.05))
 	# Shore.
-	Build.box(self, Vector3(60, 2, 40), Vector3(0, -1, 10), Color(0.3, 0.26, 0.24))
-	Build.box(self, Vector3(60, 2, 10), Vector3(0, -1.3, -12), Color(0.24, 0.2, 0.2), true, Vector3(-6, 0, 0))
+	var sand := Build.tex_mat("coast_sand_rocks_02", 0.35, Color(0.55, 0.42, 0.42))
+	Build.skin(Build.box(self, Vector3(60, 2, 40), Vector3(0, -1, 10), Color(0.3, 0.26, 0.24)), sand)
+	Build.skin(Build.box(self, Vector3(60, 2, 10), Vector3(0, -1.3, -12), Color(0.24, 0.2, 0.2), true, Vector3(-6, 0, 0)), sand)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
 	for i in 14:
-		Build.rock(self, Vector3(rng.randf_range(-20, 20), 0.1, rng.randf_range(2, 25)), rng.randf_range(0.6, 1.8), rng)
+		var pos := Vector3(rng.randf_range(-20, 20), 0.0, rng.randf_range(2, 25))
+		if pos.distance_to(Vector3(0, 0, 4)) < 4.0:
+			continue
+		Build.model(self, "boulder_01", pos, Vector3(0, rng.randf_range(0, 360), 0), rng.randf_range(0.7, 2.0), "box")
+	# Driftwood and a dead tree on the dream shore.
+	Build.model(self, "dead_tree_trunk", Vector3(-3.5, 0.0, 7.0), Vector3(0, 35, 0), 1.6)
+	Build.model(self, "dead_tree_trunk", Vector3(4.0, 0.0, 9.5), Vector3(0, -70, 0), 1.2)
 	_build_burning_island()
 	spawn_player(Vector3(0, 0, 4), 0)
 	_sequence()

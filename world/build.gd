@@ -45,6 +45,149 @@ static func mat(color: Color, emission := 0.0, unshaded := false) -> StandardMat
 	return m
 
 
+# --- Assets (res://assets, fetched by tools/fetch_assets.py) -----------------
+
+const ASSETS := "res://assets/"
+const VFX := "res://assets/vfx/"
+static var _tex_cache := {}
+static var _scene_cache := {}
+
+
+## PBR material from assets/textures/<name>/. World-space triplanar mapping by
+## default, so boxes and cylinders of any size tile correctly. `scale` = tiles per metre.
+static func tex_mat(name: String, scale := 0.5, tint := Color.WHITE, triplanar := true) -> StandardMaterial3D:
+	var key := "%s|%s|%s|%s" % [name, scale, tint, triplanar]
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var dir := ASSETS + "textures/" + name + "/"
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	var a := _first(dir, ["albedo.jpg", "albedo.png"])
+	if a:
+		m.albedo_texture = a
+	var n := _first(dir, ["normal.jpg", "normal.png"])
+	if n:
+		m.normal_enabled = true
+		m.normal_texture = n
+	var r := _first(dir, ["rough.jpg", "rough.png"])
+	if r:
+		m.roughness_texture = r
+		m.roughness = 1.0
+	else:
+		m.roughness = 0.85
+	if triplanar:
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * scale
+	else:
+		m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_tex_cache[key] = m
+	return m
+
+
+static func _first(dir: String, files: Array) -> Texture2D:
+	for f in files:
+		if ResourceLoader.exists(dir + f):
+			return load(dir + f)
+	return null
+
+
+## Apply a material to every MeshInstance3D under `node` (e.g. a Build.box()).
+static func skin(node: Node, material: Material) -> Node:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = material
+	for c in node.get_children():
+		skin(c, material)
+	return node
+
+
+## Instance a Poly Haven model from assets/models/<name>/<name>.gltf.
+## collide: "" (none), "box" (one box from the model's bounds) or "mesh" (exact, static only).
+static func model(parent: Node, name: String, pos: Vector3, rot_deg := Vector3.ZERO, scale := 1.0, collide := "") -> Node3D:
+	var path := ASSETS + "models/%s/%s.gltf" % [name, name]
+	if not _scene_cache.has(path):
+		_scene_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	var ps: PackedScene = _scene_cache[path]
+	var inst: Node3D
+	if ps:
+		inst = ps.instantiate()
+	else:
+		push_warning("Missing model %s - run tools/fetch_assets.py" % name)
+		inst = Node3D.new()
+		box(inst, Vector3.ONE, Vector3(0, 0.5, 0), Color(1, 0, 1), false)
+	var root := Node3D.new()
+	root.name = name
+	root.add_child(inst)
+	root.position = pos
+	root.rotation_degrees = rot_deg
+	root.scale = Vector3.ONE * scale
+	parent.add_child(root)
+	_shadows(inst)
+	if collide == "box":
+		var aabb := model_aabb(inst)
+		var body := StaticBody3D.new()
+		body.collision_layer = LAYER_WORLD
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = aabb.size
+		cs.shape = sh
+		cs.position = aabb.get_center()
+		body.add_child(cs)
+		root.add_child(body)
+	elif collide == "mesh":
+		for mi in _meshes(inst):
+			mi.create_trimesh_collision()
+			for c in mi.get_children():
+				if c is StaticBody3D:
+					c.collision_layer = LAYER_WORLD
+	return root
+
+
+## Local-space bounds of everything visual under `node`.
+static func model_aabb(node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := node.global_transform.affine_inverse() if node.is_inside_tree() else Transform3D.IDENTITY
+	for mi in _meshes(node):
+		var xf: Transform3D = (inv * mi.global_transform) if node.is_inside_tree() else mi.transform
+		var b: AABB = xf * mi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+
+static func _meshes(node: Node) -> Array[MeshInstance3D]:
+	var arr: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		arr.append(node)
+	for c in node.get_children():
+		arr.append_array(_meshes(c))
+	return arr
+
+
+static func _shadows(node: Node) -> void:
+	for mi in _meshes(node):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Replace an environment's procedural sky with an HDRI panorama from assets/hdri/.
+static func hdri_sky(env_refs: Dictionary, name: String, energy := 1.0, rotation_deg := 0.0) -> void:
+	var path := ASSETS + "hdri/%s.hdr" % name
+	if not ResourceLoader.exists(path):
+		push_warning("Missing HDRI %s" % name)
+		return
+	var pano := PanoramaSkyMaterial.new()
+	pano.panorama = load(path)
+	pano.energy_multiplier = energy
+	var env: Environment = env_refs["env"]
+	env.sky.sky_material = pano
+	env.sky_rotation = Vector3(0, deg_to_rad(rotation_deg), 0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env_refs["pano"] = pano
+
+
 static func _body(parent: Node, shape: Shape3D, mesh: Mesh, pos: Vector3, color: Color, solid: bool, rot_deg: Vector3) -> Node3D:
 	var root: Node3D
 	if solid:
@@ -196,7 +339,7 @@ static func lantern(parent: Node, pos: Vector3, color := Color(1.0, 0.7, 0.35), 
 	return l
 
 
-static func _particle_quad(size: float, additive := false) -> QuadMesh:
+static func _particle_quad(size: float, additive := false, texture := "") -> QuadMesh:
 	var q := QuadMesh.new()
 	q.size = Vector2(size, size)
 	var m := StandardMaterial3D.new()
@@ -204,21 +347,26 @@ static func _particle_quad(size: float, additive := false) -> QuadMesh:
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.particles_anim_h_frames = 1
+	m.particles_anim_v_frames = 1
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.disable_fog = true
-	# Soft round sprite instead of a hard square.
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 64
-	tex.height = 64
-	m.albedo_texture = tex
+	if texture != "" and ResourceLoader.exists(VFX + texture):
+		m.albedo_texture = load(VFX + texture)
+	else:
+		# Fallback: soft round sprite.
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 64
+		tex.height = 64
+		m.albedo_texture = tex
 	q.material = m
 	return q
 
@@ -227,7 +375,9 @@ static func fire(parent: Node, pos: Vector3, size := 1.0, with_light := true) ->
 	var p := CPUParticles3D.new()
 	p.amount = 36
 	p.lifetime = 1.1
-	p.mesh = _particle_quad(0.7 * size, true)
+	p.mesh = _particle_quad(0.9 * size, true, "flame.png")
+	p.angle_min = -15.0
+	p.angle_max = 15.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.5 * size
 	p.direction = Vector3.UP
@@ -244,6 +394,20 @@ static func fire(parent: Node, pos: Vector3, size := 1.0, with_light := true) ->
 	p.color_ramp = g
 	p.position = pos
 	parent.add_child(p)
+	var e := CPUParticles3D.new()
+	e.amount = 14
+	e.lifetime = 1.8
+	e.mesh = _particle_quad(0.08 * size, true, "ember.png")
+	e.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	e.emission_sphere_radius = 0.4 * size
+	e.direction = Vector3.UP
+	e.spread = 35.0
+	e.gravity = Vector3(0.4, 1.0, 0)
+	e.initial_velocity_min = 1.0 * size
+	e.initial_velocity_max = 2.5 * size
+	e.color = Color(1.0, 0.6, 0.2)
+	e.position = pos
+	parent.add_child(e)
 	if with_light:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.55, 0.2)
@@ -258,7 +422,11 @@ static func smoke(parent: Node, pos: Vector3, size := 1.0) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = 24
 	p.lifetime = 4.0
-	p.mesh = _particle_quad(2.0 * size)
+	p.mesh = _particle_quad(2.0 * size, false, "smoke.png")
+	p.angle_min = 0.0
+	p.angle_max = 360.0
+	p.angular_velocity_min = -20.0
+	p.angular_velocity_max = 20.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = size
 	p.direction = Vector3.UP
