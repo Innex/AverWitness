@@ -17,7 +17,6 @@ HDRIS = [
     "belfast_sunset_puresky",          # dock at dusk
     "kloppenheim_07_puresky",          # overcast crossing
     "kloofendal_misty_morning_puresky",# Tutorial Island morning
-    "industrial_sunset_puresky",       # the dream (sky only, no skyline)
 ]
 
 TEXTURES = [

@@ -4,7 +4,7 @@
 No attribution required; credited with thanks.
 
 - **HDRIs:** belfast_sunset_puresky, kloppenheim_07_puresky,
-  kloofendal_misty_morning_puresky, industrial_sunset_puresky
+  kloofendal_misty_morning_puresky
 - **Textures:** coast_sand_01, forrest_ground_01, brown_mud_leaves_01,
   cobblestone_floor_04, mossy_rock, wooden_planks, dark_wooden_planks,
   worn_mossy_plasterwall, thatch_roof_angled, hessian_230, bark_brown_02,

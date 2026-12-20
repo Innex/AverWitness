@@ -10,13 +10,12 @@ var _await_swipes := false
 
 
 func _ready() -> void:
-	var env_refs := Build.environment(self, {
+	Build.environment(self, {
 		"sky_top": Color(0.12, 0.02, 0.04), "sky_horizon": Color(0.55, 0.12, 0.08),
 		"ground_bottom": Color(0.02, 0.0, 0.02), "sun_color": Color(1.0, 0.35, 0.25),
 		"sun_energy": 0.35, "sun_rot": Vector3(-12, 180, 0), "fog_color": Color(0.3, 0.12, 0.3),
 		"fog_density": 0.012, "fog_sky_affect": 0.15, "ambient": 0.45,
 	})
-	Build.hdri_sky(env_refs, "industrial_sunset_puresky", 0.55, 180.0)
 	var w := Build.water(self, -0.5)
 	var sm := w.material_override as ShaderMaterial
 	sm.set_shader_parameter("deep", Color(0.01, 0.0, 0.01))
